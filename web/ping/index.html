@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tavern ping · prueba de punta a punta</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    fieldset { border: 1px solid #8884; border-radius: 8px; margin: 1rem 0; padding: 1rem; }
+    legend { font-weight: 600; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+    dt { color: #888; } dd { margin: 0; overflow-wrap: anywhere; }
+    input[type=text] { width: 100%; box-sizing: border-box; padding: .4rem; }
+    button { padding: .4rem .9rem; margin-top: .5rem; cursor: pointer; }
+    #log { font-family: ui-monospace, monospace; font-size: .85rem; white-space: pre-wrap; max-height: 14rem; overflow: auto; }
+    .ok { color: #2a9d4b; } .err { color: #d1453b; }
+  </style>
+</head>
+<body>
+  <h1>Tavern ping</h1>
+  <p>Prueba de punta a punta: esta página lee el realm por RPC y firma llamadas con Adena.
+     El orquestador (<code>pingtick</code>) incrementa los ticks de la casa.</p>
+
+  <fieldset>
+    <legend>Red</legend>
+    <label><input type="radio" name="net" value="onyx" checked> Onyx testnet (<code>onyx-1</code>)</label>
+    <label><input type="radio" name="net" value="local"> Local gnodev (<code>dev</code>)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Estado del realm <small id="pkg"></small></legend>
+    <dl>
+      <dt>Altura</dt><dd id="s-height">–</dd>
+      <dt>Ticks de la casa</dt><dd id="s-ticks">–</dd>
+      <dt>Pings</dt><dd id="s-pings">–</dd>
+      <dt>Último ping</dt><dd id="s-last">–</dd>
+    </dl>
+  </fieldset>
+
+  <fieldset>
+    <legend>Jugador</legend>
+    <p id="account">Sin conectar.</p>
+    <button id="connect">Conectar Adena</button>
+    <form id="ping-form" hidden>
+      <label for="message">Mensaje (ASCII imprimible, máx. 64)</label>
+      <input id="message" type="text" maxlength="64" value="hola desde la web" required>
+      <button type="submit">Ping (firmar con Adena)</button>
+    </form>
+  </fieldset>
+
+  <fieldset>
+    <legend>Registro</legend>
+    <div id="log"></div>
+  </fieldset>
+
+<script type="module">
+const PKG = "gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern_ping";
+const NETWORKS = {
+  onyx:  { chainId: "onyx-1", chainName: "Gno.land Onyx", rpc: "https://rpc.onyx.testnets.gno.land:443" },
+  local: { chainId: "dev",    chainName: "gnodev local",  rpc: "http://127.0.0.1:26657" },
+};
+const $ = (id) => document.getElementById(id);
+let account = null;
+
+const net = () => NETWORKS[document.querySelector("input[name=net]:checked").value];
+
+function log(msg, cls = "") {
+  const line = document.createElement("div");
+  line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+  if (cls) line.className = cls;
+  $("log").prepend(line);
+}
+
+const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+
+// Read-only call: vm/qeval through JSON-RPC abci_query (no wallet, no gas).
+async function qeval(expr) {
+  const res = await fetch(net().rpc, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query",
+      params: { path: "vm/qeval", data: b64(`${PKG}.${expr}`) } }),
+  });
+  const body = await res.json();
+  const base = body?.result?.response?.ResponseBase;
+  if (!base) throw new Error(JSON.stringify(body.error ?? body));
+  if (base.Error) throw new Error(base.Log || JSON.stringify(base.Error));
+  return unb64(base.Data);
+}
+
+// qeval prints a string result as ("<go-quoted>" string). Our JSON is ASCII,
+// so the Go-quoted literal is also a valid JSON string literal.
+function parseStringResult(out) {
+  const m = out.match(/^\((".*") string\)$/s);
+  if (!m) throw new Error(`unexpected qeval output: ${out}`);
+  return JSON.parse(m[1]);
+}
+
+async function refresh() {
+  try {
+    const s = JSON.parse(parseStringResult(await qeval("StateJSON()")));
+    $("s-height").textContent = s.height;
+    $("s-ticks").textContent = s.houseTicks
+      ? `${s.houseTicks} (último en el bloque ${s.lastTickHeight})` : "0";
+    $("s-pings").textContent = s.pings;
+    $("s-last").textContent = s.pings
+      ? `${s.lastPinger} en el bloque ${s.lastPingHeight}: “${s.lastMessage}”` : "–";
+  } catch (e) {
+    $("s-height").textContent = "error: " + e.message;
+  }
+}
+
+async function ensureNetwork() {
+  const { chainId, chainName, rpc } = net();
+  let r = await window.adena.SwitchNetwork(chainId);
+  if (r.status !== "success" && r.type === "UNADDED_NETWORK") {
+    log(`Añadiendo la red ${chainId} a Adena…`);
+    await window.adena.AddNetwork({ chainId, chainName, rpcUrl: rpc });
+    r = await window.adena.SwitchNetwork(chainId);
+  }
+  if (r.status !== "success" && r.type !== "REDUNDANT_CHANGE_REQUEST") {
+    throw new Error(`SwitchNetwork: ${r.type} ${r.message ?? ""}`);
+  }
+}
+
+async function connect() {
+  if (!window.adena) {
+    log("No se detecta Adena. Instala la extensión desde https://adena.app y recarga.", "err");
+    return;
+  }
+  try {
+    const est = await window.adena.AddEstablish("Tavern Royale");
+    if (est.status !== "success" && est.type !== "ALREADY_CONNECTED") {
+      throw new Error(`AddEstablish: ${est.type} ${est.message ?? ""}`);
+    }
+    await ensureNetwork();
+    const acc = await window.adena.GetAccount();
+    if (acc.status !== "success") throw new Error(`GetAccount: ${acc.type}`);
+    account = acc.data;
+    $("account").textContent = `${account.address} · ${account.coins || "0ugnot"} · ${account.chainId}`;
+    $("ping-form").hidden = false;
+    log("Adena conectada.", "ok");
+  } catch (e) {
+    log(e.message, "err");
+  }
+}
+
+async function ping(ev) {
+  ev.preventDefault();
+  const message = $("message").value;
+  try {
+    await ensureNetwork();
+    log(`Firmando Ping("${message}")…`);
+    const r = await window.adena.DoContract({
+      messages: [{
+        type: "/vm.m_call",
+        value: { caller: account.address, send: "", pkg_path: PKG, func: "Ping", args: [message] },
+      }],
+      memo: "",
+    });
+    if (r.status !== "success") {
+      throw new Error(`${r.type}: ${r.data?.log || r.message || ""}`);
+    }
+    // Adena does not always return the block height; the hash is enough.
+    const where = r.data?.height ? ` en el bloque ${r.data.height}` : "";
+    log(`Ping confirmado${where} (tx ${r.data?.hash ?? "?"}).`, "ok");
+    refresh();
+  } catch (e) {
+    log(e.message, "err");
+  }
+}
+
+$("pkg").textContent = PKG;
+$("connect").addEventListener("click", connect);
+$("ping-form").addEventListener("submit", ping);
+document.querySelectorAll("input[name=net]").forEach((el) => el.addEventListener("change", refresh));
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

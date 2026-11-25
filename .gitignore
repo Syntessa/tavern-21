@@ -1,0 +1,11 @@
+# Secrets: never commit keys, mnemonics or passwords
+.env
+*.env
+*.mnemonic
+secrets/
+
+# Build output
+/orchestrator/bin/
+/orchestrator/pingtick
+node_modules/
+dist/
