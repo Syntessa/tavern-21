@@ -20,14 +20,14 @@ esac
 PKGPATH="$(sed -n 's/^module *= *"\(.*\)"/\1/p' "$PKGDIR/gnomod.toml")"
 [ -n "$PKGPATH" ] || { echo "no module in $PKGDIR/gnomod.toml" >&2; exit 1; }
 
-# Gas price on Onyx is 1ugnot per 1000 gas: 20M gas => 20000ugnot (0.02 GNOT).
+# Gas price on Onyx is 1ugnot per 1000 gas: 100M gas => 100000ugnot (0.1 GNOT); tavern used 59M.
 # The storage deposit for the package code is locked on top (100ugnot/byte).
 echo "Deploying $PKGPATH to $NETWORK ($CHAINID) with key $KEY"
 gnokey maketx addpkg \
   -pkgdir "$PKGDIR" \
   -pkgpath "$PKGPATH" \
-  -gas-fee 20000ugnot \
-  -gas-wanted 20000000 \
+  -gas-fee 100000ugnot \
+  -gas-wanted 100000000 \
   -max-deposit 50000000ugnot \
   -broadcast \
   -chainid "$CHAINID" \

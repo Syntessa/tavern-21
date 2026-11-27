@@ -141,7 +141,6 @@ Hoy es 2 de diciembre: quedan **unos 16 días**. Conviene enviar el **16 o 17 de
 - [ ] Hosting estático para el frontend (GitHub Pages, Vercel o el propio VPS).
 - [ ] Claves con `gnokey`: una cuenta **casa** (solo para el orquestador) y dos o tres cuentas de jugador de prueba.
 - [ ] GNOT de testnet del faucet para todas ellas.
-- [ ] Canal de alertas (bot de Telegram o email) para el orquestador.
 
 ---
 
@@ -205,7 +204,7 @@ La blockchain es el backend: guarda el estado, valida las apuestas, calcula los 
 |---|---|---|
 | `p/<ns>/fairness` | Package | Verificar un compromiso `sha256(seed) == commit` y derivar enteros uniformes. Sin estado. **Puede importarlo otro proyecto**, lo que suma para el criterio de "Adopción" del premio de retención. |
 | `r/<ns>/tavern` | Realm | Saldo interno de fichas TAV y faucet con límite; rondas, apuestas, revelado, pagos, timeouts, banca y `Render`. |
-| Orquestador | Programa Go en el VPS | Guarda el secreto, abre y cierra rondas, revela semillas, vigila la banca y avisa si algo falla. |
+| Orquestador | Programa Go en el VPS | Guarda el secreto, abre y cierra rondas, revela semillas, vigila la banca y deja alertas en el log. |
 | Frontend | Web estática (TS) | Conectar Adena, mostrar la mesa en vivo, preparar y firmar apuestas, historial y verificación en el navegador. |
 
 **Por qué un solo realm con saldo interno:** cobrar fichas GRC20 desde otro realm implica llamadas entre realms (approve + transferFrom), y es donde más tiempo se suele perder con la sintaxis actual de Gno. Con el saldo dentro del mismo realm, eso desaparece. Las fichas como GRC20 quedan como P2. **Se confirma el día 1** tras probar las llamadas entre realms (§15).
@@ -281,7 +280,7 @@ Una blockchain es **determinista**: todos los validadores ejecutan el mismo cód
 ### 5.5 Reglas de seguridad del realm
 
 1. **Compromiso antes de las apuestas.** No se puede apostar en una ronda sin `C_r` publicado.
-2. **Cierre por altura de bloque.** Se fija al abrir la ronda. Las apuestas posteriores se rechazan. El revelado solo se acepta después del cierre.
+2. **Cierre por altura de bloque, fijado por la primera apuesta.** La ronda espera abierta hasta que alguien apuesta. Esa apuesta fija `ClosesAt = altura + B`. Las apuestas posteriores al cierre se rechazan, y el revelado solo se acepta después del cierre. Así, una mesa vacía no cuesta nada a la casa: no cierra ninguna ronda y no hace falta ninguna transacción. La seguridad no cambia, porque la casa se comprometió antes de cualquier apuesta.
 3. **Una apuesta por jugador y ronda.** Puede contener varias jugadas (por ejemplo, pleno al 17 y rojo), y todas se resuelven con el mismo `n_p`.
 4. **Timeout con penalización para la casa.** Si `S_r` no se revela en `T` bloques tras el cierre, cada jugador puede llamar a `ClaimTimeout(r)` y cobra el **pago máximo** de su apuesta.
 5. **Banca y exposición.** Antes de aceptar una apuesta, el realm comprueba que la banca cubre la suma de los pagos máximos pendientes. Si no, la rechaza. Hay límites mínimo y máximo por apuesta.
@@ -305,20 +304,24 @@ Una blockchain es **determinista**: todos los validadores ejecutan el mismo cód
 
 ### 6.1 Reglas
 
-- **Ruleta europea:** números 0–36, un solo cero. Ventaja de la casa: 1/37 ≈ 2,70%.
-- Si sale 0, se pierden todas las apuestas externas (sin regla *la partage* en el MVP).
+- **Ruleta americana (decidido el 2 dic):** 38 casillas, 0 y **00**. Ventaja de la casa: 2/38 ≈ **5,26 %** en todas las apuestas. Internamente el 00 es el número 37 y el resultado es `n mod 38`.
+- Si sale 0 o 00, se pierden todas las apuestas externas.
+- **Toda la interfaz va en inglés** (web, `Render` y vídeo). Dirección visual elegida: **B · Salon Privé** (Art Déco nocturno: laca negra, oro champán, paño jade).
 
 ### 6.2 Tipos de apuesta
 
 | Apuesta | Cubre | Pago | Prioridad |
 |---|---|---|---|
-| Pleno (*straight*) | 1 número | 35:1 | P0 |
+| Pleno (*straight*), incluidos `0` y `00` (`straight:00:5`) | 1 número | 35:1 | P0 |
 | Rojo / Negro | 18 números | 1:1 | P0 |
 | Par / Impar | 18 números | 1:1 | P0 |
 | Falta (1–18) / Pasa (19–36) | 18 números | 1:1 | P0 |
 | Docena (1–12, 13–24, 25–36) | 12 números | 2:1 | P0 |
 | Columna | 12 números | 2:1 | P0 |
-| Caballo (*split*), Transversal, Cuadro, Seisena | 2/3/4/6 números | 17:1, 11:1, 8:1, 5:1 | P2 |
+| Caballo (*split*), incluidos 0-00, 0-1, 0-2, 00-2 y 00-3 (`split:17-20:5`) | 2 números | 17:1 | P0 ✅ |
+| Cuadro (*corner*), por su número más bajo (`corner:16:5` = 16, 17, 19, 20) | 4 números | 8:1 | P0 ✅ |
+| Transversal (*street*), por su primer número (`street:13:5` = 13, 14, 15) | 3 números | 11:1 | P0 ✅ |
+| Seisena (*six line*), dos transversales (`line:13:5` = 13…18) | 6 números | 5:1 | P0 ✅ |
 
 Las jugadas de una apuesta se codifican en un string sencillo, fácil de construir desde el frontend, desde `gnokey` y desde enlaces de gnoweb:
 
@@ -338,7 +341,7 @@ Las jugadas de una apuesta se codifican en un string sencillo, fácil de constru
                                              en una sola transacción
 ```
 
-- `B` = duración de la ventana de apuestas en bloques (objetivo: unos 30–60 s; depende del tiempo de bloque, §15).
+- `B` = duración de la ventana de apuestas en bloques, contada desde la primera apuesta (`B = 12`, ~45 s).
 - El orquestador encadena las rondas con `Advance`: revela la anterior y abre la siguiente. Así hay **una transacción de la casa por ronda**.
 
 ### 6.4 Estado (orientativo)
@@ -401,7 +404,7 @@ Los saldos de fichas se guardan en un `avl.Tree` de dirección → saldo, en el 
 1. **Reloj de la mesa:** cuando una ronda llega a `ClosesAt`, envía `Advance(S_r, C_{r+1})`.
 2. **Custodia del secreto:** `secreto_maestro` solo existe en el VPS (y en una copia de seguridad cifrada fuera de él).
 3. **Banca:** si la banca baja de un umbral, la recarga con `FundBank`.
-4. **Alertas:** avisa por Telegram o email si no consigue revelar, si se queda sin GNOT para gas o si se acerca algún timeout.
+4. **Alertas:** escribe líneas `ALERT` en el log si no consigue revelar, si se queda sin GNOT para gas o si una ronda caduca. Sin servicios externos de mensajería.
 5. **Opcional (P2):** WebSocket para que el frontend se actualice al instante, y reparto de un poco de GNOT para gas a jugadores nuevos (con límites, para que no se abuse).
 
 ### 7.2 Semillas deterministas
@@ -484,7 +487,7 @@ En la ruleta basta con revelar `S_r` al final. En el blackjack, el jugador decid
 
 ### 10.2 Off-chain
 
-- Simulación de 1.000.000 de tiradas con la función de derivación para comprobar que la distribución es uniforme (prueba chi-cuadrado) y que el RTP coincide con el teórico (97,3%).
+- Simulación de 1.000.000 de tiradas con la función de derivación para comprobar que la distribución es uniforme (prueba chi-cuadrado) y que el RTP coincide con el teórico (36/38 ≈ 94,7 %).
 - Tests del orquestador: recuperación tras reinicio, idempotencia y derivación de semillas.
 - Script `verify` en Go que reproduce cualquier ronda a partir de datos públicos.
 
@@ -544,7 +547,7 @@ Supone dedicación parcial diaria. El envío objetivo es el **16 de diciembre**,
 | — | **12 dic** | **Punto de decisión:** ¿blackjack sí o no? (por defecto, no) | |
 | 6 | 12–13 dic | `Render` pulido, `/stats`, script `verify`, pulido del frontend y de "Cómo empezar" (o blackjack si va sobrado) | |
 | 7 | 14–15 dic | README, grabación del vídeo y descripción. Pruebas con gente de fuera del equipo | |
-| 8 | 16 dic | Revisión final y **envío** | ✅ Enviado |
+| 8 | 16 dic | Desplegar la versión final **inmutable** en `r/<ns>/tavern/v1` (sin `private`), apuntar web y croupier a ella, revisión final y **envío** | ✅ Enviado |
 | — | 17 dic | Margen para imprevistos (testnet caída, reinicio, etc.) | Cierre: 18 dic 02:00 (Madrid) |
 | — | 18–21 dic | Orquestador activo, banca con fondos y alertas vigiladas durante la evaluación | |
 
@@ -609,9 +612,17 @@ No lo doy por hecho de memoria. Hay que comprobarlo el primer día en https://do
 - [x] **Hash de bloque y BLS12-381:** **no existen** en la stdlib. La opción drand tal cual (§5.2 D) no es viable. Sí hay `crypto/bn254` (`PairingCheck`); drand tiene una red sobre BN254 pensada para EVM, así que podría ser una vía futura (sin comprobar).
 - [x] **Medido en local (`tavern_ping`):** un `Ping` (guardar dirección + mensaje corto) gasta ~2,45M de gas y 130 bytes de almacenamiento: 5.000 ugnot de gas + 13.000 ugnot de depósito ≈ **0,018 GNOT por transacción**. El precio de gas en Onyx es 1 ugnot por cada 1.000 de gas.
 - [x] **Medido en local (`tavern`):** el primer `Faucet` de un jugador gasta ~4,7M de gas y crea ~2 KB de estado (≈ **0,2 GNOT** de depósito, porque crea el `Player` y el nodo del árbol). Derivar un número con `fairness.Derive` cuesta ~70k de gas, así que revelar 30 apuestas añade ~2M. Para probar rondas en gnodev hace falta `-empty-blocks`; si no, la altura solo avanza con cada transacción.
+- [x] **Medido en local con el orquestador (2 dic):**
+  - `Advance` cuesta ~10M de gas sin apuestas y ~14M con una (≈ 0,015–0,02 GNOT de comisión).
+  - Cada ronda nueva bloquea ~3,3 KB (≈ 0,33 GNOT) de depósito, y cada apuesta ~1,7 KB (≈ 0,17 GNOT, que paga el jugador).
+  - Al podar rondas antiguas (`MaxStoredRounds = 100`) el depósito vuelve a la casa: en régimen estable, la casa recupera ~0,16 GNOT netos por ronda. El coste inicial es de ~33 GNOT bloqueados en las primeras 100 rondas.
+  - Con la mesa vacía, el coste es **cero**, porque las rondas solo cierran tras la primera apuesta.
+  - Guardar hashes como `string` en vez de `[32]byte` apenas ahorra: casi todo el coste es la sobrecarga por objeto persistido.
+  - El keybase de `gnokey` no admite dos procesos a la vez. Si se usa `gnokey` con la misma carpeta mientras corre el orquestador, alguna transacción falla con `resource temporarily unavailable`, y el orquestador la reintenta.
 - [x] **Depósito de almacenamiento (nuevo, importante):** guardar datos en un realm bloquea GNOT de quien firma la transacción, a **100 ugnot por byte** (borrar datos lo devuelve). Cada apuesta cuesta al jugador un pequeño depósito, y las rondas al orquestador. → Diseño: guardar lo mínimo por apuesta y **podar rondas antiguas** (dejando un resumen o los últimos N). Por defecto, el tope de depósito por mensaje es de 1 MB de estado; se sube con `-max-deposit`.
 
 **Red**
+- [x] **Redespliegues:** un package publicado no se puede cambiar. Un realm marcado `private = true` en `gnomod.toml` sí se puede volver a subir encima (no se puede importar, pero nadie importa `tavern`). Plan: `r/<ns>/tavern` privado durante el desarrollo, y la versión final inmutable en `r/<ns>/tavern/v1`, para que la casa no pueda cambiar el código a mitad de partida. Como cada despliegue reinicia los IDs de ronda, el croupier deriva las semillas de `(ruta del realm, epoch = altura de despliegue, ronda)` y nunca repite una semilla ya revelada.
 - [x] **Namespace:** solo hay namespaces por dirección; los de nombre de usuario aún no existen. No hace falta registrar nada. Paths: `gno.land/p/<dirección>/fairness` y `gno.land/r/<dirección>/tavern`, desplegados con la cuenta de la casa (`g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje`).
 - [x] **Chain ID y RPC** de la testnet actual: **Onyx / Test17**, chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443` (o `https://rpc.latest.testnets.gno.land:443`, que siempre apunta a la testnet vigente). Tiene faucet. Ejecuta el código de mainnet, ahora la versión **`v1.8.0-rc.1`**: la toolchain local debe compilarse desde ese tag, no desde `master`. (Mainnet `gnoland-1` existe desde el 12 sep 2026, sin faucet.)
 - [x] **Tiempo de bloque** de la testnet: unos **3,6 s** (449.400 bloques entre el 29 oct y el 17 nov según `UPGRADES.md` de Onyx). Ventana de apuestas de ~45 s ≈ `B = 12` bloques. Hay que confirmarlo midiendo.
@@ -621,4 +632,6 @@ No lo doy por hecho de memoria. Hay que comprobarlo el primer día en https://do
 - [x] **Orquestador:** `gnoclient` (cliente Go oficial, en `gno.land/pkg/gnoclient` del repo de Gno) para firmar y enviar `MsgCall`.
 - [x] **Frontend:** no hace falta ninguna librería. Las consultas son `fetch` a JSON-RPC `abci_query` con `vm/qeval` (el RPC de Onyx permite CORS). Para firmar, `window.adena`: `AddEstablish`, `SwitchNetwork`/`AddNetwork`, `GetAccount` y `DoContract` con un mensaje `/vm.m_call`, sin indicar gas (lo estima Adena). **Probado en Onyx el 2 dic** (`web/ping`). `DoContract` no siempre devuelve la altura del bloque, y el hash llega en hexadecimal.
 
+> ✅ **Hito del día 4 cumplido el 2 dic:** `fairness` y `tavern` (privado, epoch 1576146) desplegados en Onyx; el croupier corre como servicio systemd y reveló la ronda 1 (apuesta `red:20`, número 33, verificado también de forma independiente en Python).
+>
 > ✅ **Hito del día 2 cumplido el 2 dic:** `tavern_ping` desplegado en Onyx; el orquestador Go firma `HouseTick`, la web firma `Ping` con Adena y lee el estado, y gnoweb lo muestra.

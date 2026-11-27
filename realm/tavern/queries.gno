@@ -4,8 +4,6 @@ import (
 	"chain/runtime"
 	"strconv"
 	"strings"
-
-	"gno.land/p/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/fairness"
 )
 
 // Read-only JSON views for the web frontend and the orchestrator, read over
@@ -19,6 +17,7 @@ func StateJSON() string {
 	o := newObj()
 	o.num("height", h)
 	o.str("house", house.String())
+	o.num("epoch", epoch)
 	o.num("bank", bank)
 	o.num("reserved", reserved)
 	o.unum("currentRound", currentRound)
@@ -106,12 +105,16 @@ func roundJSON(r *Round, h int64, withBets bool) string {
 	o := newObj()
 	o.unum("id", r.ID)
 	o.str("phase", r.Phase(h))
-	o.str("commit", fairness.Hex(r.Commit[:]))
+	o.str("commit", r.Commit)
 	o.num("openedAt", r.OpenedAt)
 	o.num("closesAt", r.ClosesAt)
-	o.num("timeoutAt", r.ClosesAt+RevealTimeout)
+	timeoutAt := int64(0)
+	if r.ClosesAt != 0 {
+		timeoutAt = r.ClosesAt + RevealTimeout
+	}
+	o.num("timeoutAt", timeoutAt)
 	if r.Revealed() {
-		o.str("seed", fairness.Hex(r.Seed))
+		o.str("seed", r.Seed)
 	} else {
 		o.raw("seed", "null")
 	}
@@ -130,7 +133,7 @@ func betJSON(b *Bet) string {
 	o := newObj()
 	o.str("player", b.Player.String())
 	o.str("clientSeed", b.ClientSeed)
-	o.str("wagers", wagersString(b.Wagers))
+	o.str("wagers", b.Wagers)
 	o.num("stake", b.Stake)
 	o.num("maxPayout", b.MaxPayout)
 	o.num("result", b.Result)

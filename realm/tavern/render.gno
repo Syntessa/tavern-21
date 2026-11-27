@@ -2,6 +2,7 @@ package tavern
 
 import (
 	"chain/runtime"
+	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,7 @@ func Render(path string) string {
 	case strings.HasPrefix(path, "round/"):
 		id, err := strconv.ParseUint(strings.TrimPrefix(path, "round/"), 10, 64)
 		if err != nil {
-			return "# Ronda no válida\n"
+			return "# Invalid round\n"
 		}
 		return renderRound(id)
 	case strings.HasPrefix(path, "player/"):
@@ -31,99 +32,110 @@ func Render(path string) string {
 	case path == "stats":
 		return renderStats()
 	}
-	return "# 404\n\n[Volver a la mesa](" + realmLink("") + ")\n"
+	return "# 404\n\n[Back to the table](" + realmLink("") + ")\n"
 }
 
-const disclaimer = "> Demo técnica: las fichas TAV no tienen valor y no se pueden canjear.\n\n"
+const disclaimer = "> Tech demo: TAV chips have no monetary value and cannot be redeemed.\n\n"
 
 func renderHome() string {
 	h := runtime.ChainHeight()
-	out := "# 🎰 Tavern Royale · Ruleta\n\n" + disclaimer
-	out += "Ruleta europea *provably fair*: la casa se compromete con su semilla antes de cada ronda " +
-		"y cada jugador aporta la suya. Tu número es `sha256(semilla ‖ ronda ‖ jugador ‖ tu semilla) mod 37`.\n\n"
-	out += "Banca: **" + strconv.FormatInt(bank, 10) + " TAV** (reservado: " +
-		strconv.FormatInt(reserved, 10) + ") · Bloque " + strconv.FormatInt(h, 10) + "\n\n"
+	out := "# Tavern21 · Roulette\n\n" + disclaimer
+	out += "Provably fair American roulette (0 and 00): the house commits to its seed before every round " +
+		"and each player brings their own. Your number is `sha256(seed ‖ round ‖ player ‖ your seed) mod 38`.\n\n"
+	out += "Bank: **" + strconv.FormatInt(bank, 10) + " TAV** (reserved: " +
+		strconv.FormatInt(reserved, 10) + ") · Block " + strconv.FormatInt(h, 10) + "\n\n"
 
-	out += "## Ronda actual\n\n"
+	out += "## Current round\n\n"
 	r := getRound(currentRound)
 	if r == nil {
-		out += "Todavía no hay ninguna ronda abierta.\n\n"
+		out += "No round is open yet.\n\n"
 	} else {
-		out += "Ronda **#" + strconv.FormatUint(r.ID, 10) + "** · " + phaseLabel(r.Phase(h))
+		out += "Round **#" + strconv.FormatUint(r.ID, 10) + "** · " + phaseLabel(r.Phase(h))
 		if r.Phase(h) == "open" {
-			out += " · cierra en " + strconv.FormatInt(r.ClosesAt-h, 10) + " bloques"
+			if r.ClosesAt == 0 {
+				out += " · the countdown starts with the first bet"
+			} else {
+				out += " · closes in " + strconv.FormatInt(r.ClosesAt-h, 10) + " blocks"
+			}
 		}
-		out += " · " + strconv.Itoa(len(r.Bets)) + " apuestas\n\n"
-		out += "Compromiso: `" + fairness.Hex(r.Commit[:]) + "`\n\n"
+		out += " · " + strconv.Itoa(len(r.Bets)) + " bets\n\n"
+		out += "Commitment: `" + r.Commit + "`\n\n"
 		if r.Phase(h) == "open" {
-			out += "- [Pedir fichas](" + txlink.NewLink("Faucet").URL() + ")\n"
-			out += "- [Apostar 10 al rojo](" + txlink.NewLink("PlaceBet").
-				AddArgs("roundID", strconv.FormatUint(r.ID, 10), "clientSeed", "cambia-esto", "wagers", "red:10").URL() + ")\n"
-			out += "- [Apostar 5 al 17](" + txlink.NewLink("PlaceBet").
-				AddArgs("roundID", strconv.FormatUint(r.ID, 10), "clientSeed", "cambia-esto", "wagers", "straight:17:5").URL() + ")\n\n"
+			out += "- [Get chips](" + txlink.NewLink("Faucet").URL() + ")\n"
+			out += "- [Bet 10 on red](" + txlink.NewLink("PlaceBet").
+				AddArgs("roundID", strconv.FormatUint(r.ID, 10), "clientSeed", "change-me", "wagers", "red:10").URL() + ")\n"
+			out += "- [Bet 5 on 00](" + txlink.NewLink("PlaceBet").
+				AddArgs("roundID", strconv.FormatUint(r.ID, 10), "clientSeed", "change-me", "wagers", "straight:00:5").URL() + ")\n\n"
 		}
 	}
 
-	out += "## Últimas rondas\n\n| Ronda | Estado | Apuestas | Verificar |\n|---|---|---|---|\n"
+	out += "## Recent rounds\n\n| Round | Status | Bets | Verify |\n|---|---|---|---|\n"
 	n := 0
 	rounds.ReverseIterate("", "", func(_ string, v any) bool {
 		rr := v.(*Round)
 		out += "| #" + strconv.FormatUint(rr.ID, 10) + " | " + phaseLabel(rr.Phase(h)) + " | " +
-			strconv.Itoa(len(rr.Bets)) + " | [ver](" + realmLink("round/"+strconv.FormatUint(rr.ID, 10)) + ") |\n"
+			strconv.Itoa(len(rr.Bets)) + " | [view](" + realmLink("round/"+strconv.FormatUint(rr.ID, 10)) + ") |\n"
 		n++
 		return n >= 10
 	})
-	out += "\n[Estadísticas](" + realmLink("stats") + ")\n"
+	out += "\n[Statistics](" + realmLink("stats") + ")\n"
 	return out
 }
 
 func renderRound(id uint64) string {
 	r := getRound(id)
 	if r == nil {
-		return "# Ronda #" + strconv.FormatUint(id, 10) + "\n\nNo existe o ya se ha podado.\n"
+		return "# Round #" + strconv.FormatUint(id, 10) + "\n\nIt does not exist or has been pruned.\n"
 	}
 	h := runtime.ChainHeight()
-	out := "# Ronda #" + strconv.FormatUint(id, 10) + " · " + phaseLabel(r.Phase(h)) + "\n\n"
-	out += "- Abierta en el bloque " + strconv.FormatInt(r.OpenedAt, 10) +
-		", cierre en " + strconv.FormatInt(r.ClosesAt, 10) +
-		", timeout en " + strconv.FormatInt(r.ClosesAt+RevealTimeout, 10) + "\n"
-	out += "- Compromiso `C = " + fairness.Hex(r.Commit[:]) + "`\n"
-	if r.Revealed() {
-		out += "- Semilla revelada `S = " + fairness.Hex(r.Seed) + "`\n"
-		out += "- Comprobación `sha256(S) == C`: " + checkMark(fairness.VerifyCommit(r.Seed, r.Commit)) + "\n"
+	out := "# Round #" + strconv.FormatUint(id, 10) + " · " + phaseLabel(r.Phase(h)) + "\n\n"
+	out += "- Opened at block " + strconv.FormatInt(r.OpenedAt, 10)
+	if r.ClosesAt != 0 {
+		out += ", closes at " + strconv.FormatInt(r.ClosesAt, 10) +
+			", times out at " + strconv.FormatInt(r.ClosesAt+RevealTimeout, 10)
 	} else {
-		out += "- Semilla: sin revelar todavía\n"
+		out += ", no bets yet"
 	}
-	out += "\n## Apuestas\n\n| Jugador | Semilla del jugador | Apuestas | Número | Pago | Estado |\n|---|---|---|---|---|---|\n"
+	out += "\n"
+	out += "- Commitment `C = " + r.Commit + "`\n"
+	if r.Revealed() {
+		out += "- Revealed seed `S = " + r.Seed + "`\n"
+		seed, _ := fairness.ParseHex32(r.Seed)
+		commit, _ := fairness.ParseHex32(r.Commit)
+		out += "- Check `sha256(S) == C`: " + checkMark(fairness.VerifyCommit(seed[:], commit)) + "\n"
+	} else {
+		out += "- Seed: not revealed yet\n"
+	}
+	out += "\n## Bets\n\n| Player | Player seed | Wagers | Number | Payout | Status |\n|---|---|---|---|---|---|\n"
 	for _, b := range r.Bets {
 		num := "–"
 		if b.Result >= 0 {
 			num = numberLabel(b.Result)
 		}
 		out += "| [" + shortAddr(b.Player) + "](" + realmLink("player/"+b.Player.String()) + ") | " +
-			sanitize.InlineCode(b.ClientSeed) + " | " + sanitize.InlineCode(wagersString(b.Wagers)) + " | " +
+			sanitize.InlineCode(b.ClientSeed) + " | " + sanitize.InlineCode(b.Wagers) + " | " +
 			num + " | " + strconv.FormatInt(b.Payout, 10) + " | " + b.Status.String() + " |\n"
 	}
 	if r.Revealed() {
-		out += "\n## Cómo verificarlo tú\n\n```\n" +
-			"input = S (32 bytes) ‖ uint64_be(" + strconv.FormatUint(r.ID, 10) + ") ‖ len(jugador) (1 byte) ‖ jugador ‖ semilla_jugador\n" +
-			"n     = uint64_be(sha256(input)[0:8]) mod 37\n```\n"
+		out += "\n## Verify it yourself\n\n```\n" +
+			"input = S (32 bytes) ‖ uint64_be(" + strconv.FormatUint(r.ID, 10) + ") ‖ len(player) (1 byte) ‖ player ‖ player_seed\n" +
+			"n     = uint64_be(sha256(input)[0:8]) mod 38      (37 means 00)\n```\n"
 	}
 	return out
 }
 
 func renderPlayer(addr address) string {
 	if !addr.IsValid() {
-		return "# Dirección no válida\n"
+		return "# Invalid address\n"
 	}
 	h := runtime.ChainHeight()
-	out := "# Jugador " + sanitize.InlineCode(addr.String()) + "\n\n" + disclaimer
+	out := "# Player " + sanitize.InlineCode(addr.String()) + "\n\n" + disclaimer
 	p := getPlayer(addr)
 	if p == nil {
-		return out + "Todavía no ha jugado. [Pedir fichas](" + txlink.NewLink("Faucet").URL() + ")\n"
+		return out + "Has not played yet. [Get chips](" + txlink.NewLink("Faucet").URL() + ")\n"
 	}
-	out += "Saldo: **" + strconv.FormatInt(p.Balance, 10) + " TAV**\n\n"
-	out += "| Ronda | Apuestas | Número | Pago | Estado |\n|---|---|---|---|---|\n"
+	out += "Balance: **" + strconv.FormatInt(p.Balance, 10) + " TAV**\n\n"
+	out += "| Round | Wagers | Number | Payout | Status |\n|---|---|---|---|---|\n"
 	for i := len(p.Rounds) - 1; i >= 0; i-- {
 		r := getRound(p.Rounds[i])
 		if r == nil {
@@ -139,20 +151,20 @@ func renderPlayer(addr address) string {
 		}
 		status := b.Status.String()
 		if b.Status == BetPending && r.Phase(h) == "expired" {
-			status = "[reclamar timeout](" + txlink.NewLink("ClaimTimeout").
+			status = "[claim timeout](" + txlink.NewLink("ClaimTimeout").
 				AddArgs("roundID", strconv.FormatUint(r.ID, 10)).URL() + ")"
 		}
 		out += "| [#" + strconv.FormatUint(r.ID, 10) + "](" + realmLink("round/"+strconv.FormatUint(r.ID, 10)) + ") | " +
-			sanitize.InlineCode(wagersString(b.Wagers)) + " | " + num + " | " +
+			sanitize.InlineCode(b.Wagers) + " | " + num + " | " +
 			strconv.FormatInt(b.Payout, 10) + " | " + status + " |\n"
 	}
 	return out
 }
 
 func renderStats() string {
-	out := "# Estadísticas\n\n"
-	out += "Tiradas: " + strconv.FormatInt(totalSpins, 10) + " · Apostado: " + strconv.FormatInt(totalStaked, 10) +
-		" · Pagado: " + strconv.FormatInt(totalPaid, 10) + "\n\n| Número | Veces |\n|---|---|\n"
+	out := "# Statistics\n\n"
+	out += "Spins: " + strconv.FormatInt(totalSpins, 10) + " · Staked: " + strconv.FormatInt(totalStaked, 10) +
+		" · Paid: " + strconv.FormatInt(totalPaid, 10) + "\n\n| Number | Times |\n|---|---|\n"
 	for n, c := range numberCounts {
 		out += "| " + numberLabel(n) + " | " + strconv.FormatInt(c, 10) + " |\n"
 	}
@@ -162,23 +174,23 @@ func renderStats() string {
 func phaseLabel(p string) string {
 	switch p {
 	case "open":
-		return "🟢 abierta"
+		return "🟢 open"
 	case "closed":
-		return "⏳ cerrada, esperando revelado"
+		return "⏳ closed, waiting for the reveal"
 	case "revealed":
-		return "✅ revelada"
+		return "✅ revealed"
 	}
-	return "⌛ caducada (timeout)"
+	return "⌛ expired (timeout)"
 }
 
 func numberLabel(n int) string {
 	switch {
-	case n == 0:
-		return "🟢 0"
+	case n == 0 || n == DoubleZero:
+		return "🟢 " + NumberName(n)
 	case IsRed(n):
-		return "🔴 " + strconv.Itoa(n)
+		return "🔴 " + NumberName(n)
 	}
-	return "⚫ " + strconv.Itoa(n)
+	return "⚫ " + NumberName(n)
 }
 
 func checkMark(ok bool) string {
@@ -196,11 +208,10 @@ func shortAddr(a address) string {
 	return s[:6] + "…" + s[len(s)-4:]
 }
 
-// realmPath is the gnoweb path of this realm (must match gnomod.toml).
-const realmPath = "/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern"
-
+// realmLink returns a gnoweb link to a path of this realm, wherever it is
+// deployed (development path or the final /v1).
 func realmLink(path string) string {
-	pkg := realmPath
+	pkg := strings.TrimPrefix(unsafe.CurrentRealm().PkgPath(), "gno.land")
 	if path == "" {
 		return pkg
 	}

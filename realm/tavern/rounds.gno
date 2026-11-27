@@ -11,13 +11,18 @@ import (
 
 // Round lifecycle (heights are block heights):
 //
-//	OpenRound/Advance at h0  ->  bets while height < ClosesAt (= h0 + BettingBlocks)
+//	OpenRound/Advance  ->  the round waits, open, until the first bet
+//	->  first bet at h1 sets ClosesAt = h1 + BettingBlocks; bets while height < ClosesAt
 //	->  Reveal/Advance while ClosesAt <= height <= ClosesAt + RevealTimeout
 //	->  otherwise each player may ClaimTimeout and gets the bet's MaxPayout.
 //
+// Starting the countdown at the first bet means an idle table costs the
+// house nothing: no round closes, so no transaction is needed. It does not
+// weaken fairness: the house committed before any bet, whatever the window.
+//
 // Every player gets an independent number:
 //
-//	n = fairness.Derive(seed, roundID, player, clientSeed, 37)
+//	n = fairness.Derive(seed, roundID, player, clientSeed, 38)   // 37 means 00
 //
 // so no bet (not even one placed by the house) can change another
 // player's number. See the fairness package for the full argument.
@@ -49,28 +54,31 @@ func (s BetStatus) String() string {
 	return "pending"
 }
 
+// Bet and Round keep hashes and wagers as compact strings: Gno persists
+// strings far more cheaply than byte arrays or slices of structs, and every
+// stored byte locks a storage deposit (100 ugnot per byte).
 type Bet struct {
 	Player     address
 	ClientSeed string
-	Wagers     []Wager
+	Wagers     string // canonical form, e.g. "straight:17:10,red:20"
 	Stake      int64
 	MaxPayout  int64
-	Result     int // 0..36 once settled, -1 before
+	Result     int // 0..37 once settled (37 = 00), -1 before
 	Payout     int64
 	Status     BetStatus
 }
 
 type Round struct {
 	ID       uint64
-	Commit   [32]byte
+	Commit   string // hex of sha256(seed)
 	OpenedAt int64
-	ClosesAt int64
-	Seed     []byte // nil until revealed
+	ClosesAt int64  // 0 until the first bet starts the countdown
+	Seed     string // hex, "" until revealed
 	Bets     []*Bet
 }
 
 // Revealed reports whether the house seed was revealed and bets settled.
-func (r *Round) Revealed() bool { return r.Seed != nil }
+func (r *Round) Revealed() bool { return r.Seed != "" }
 
 // Phase returns "open", "closed" (waiting for reveal), "revealed" or
 // "expired" (reveal window passed, players can claim timeouts).
@@ -78,7 +86,7 @@ func (r *Round) Phase(height int64) string {
 	switch {
 	case r.Revealed():
 		return "revealed"
-	case height < r.ClosesAt:
+	case r.ClosesAt == 0 || height < r.ClosesAt:
 		return "open"
 	case height <= r.ClosesAt+RevealTimeout:
 		return "closed"
@@ -96,12 +104,18 @@ func (r *Round) betOf(player address) *Bet {
 }
 
 var (
+	// epoch is the block height at which this realm was deployed. The house
+	// derives each round seed from (realm path, epoch, round ID), so a
+	// redeployment that restarts round IDs at 1 never reuses a seed that was
+	// already revealed.
+	epoch = runtime.ChainHeight()
+
 	rounds       = avl.NewTree() // roundKey(id) -> *Round
 	currentRound uint64          // 0 = no round yet
 	lastRevealed uint64
 
 	// Statistics over every settled bet.
-	numberCounts = make([]int64, 37)
+	numberCounts = make([]int64, Pockets)
 	totalSpins   int64
 	totalStaked  int64
 	totalPaid    int64
@@ -157,13 +171,16 @@ func PlaceBet(cur realm, roundID uint64, clientSeed string, wagers string) {
 		panic("the bank cannot cover this bet right now")
 	}
 
+	if len(r.Bets) == 0 {
+		r.ClosesAt = h + BettingBlocks // the first bet starts the countdown
+	}
 	p.Balance -= stake
 	bank += stake
 	reserved += maxPayout
 	r.Bets = append(r.Bets, &Bet{
 		Player:     caller,
 		ClientSeed: clientSeed,
-		Wagers:     ws,
+		Wagers:     wagersString(ws),
 		Stake:      stake,
 		MaxPayout:  maxPayout,
 		Result:     -1,
@@ -219,16 +236,14 @@ func openRound(commitHex string) uint64 {
 	id := currentRound + 1
 	rounds.Set(roundKey(id), &Round{
 		ID:       id,
-		Commit:   commit,
+		Commit:   fairness.Hex(commit[:]),
 		OpenedAt: h,
-		ClosesAt: h + BettingBlocks,
 	})
 	currentRound = id
 	pruneRounds()
 	chain.Emit("RoundOpened",
 		"round", strconv.FormatUint(id, 10),
-		"commit", commitHex,
-		"closesAt", strconv.FormatInt(h+BettingBlocks, 10))
+		"commit", commitHex)
 	return id
 }
 
@@ -245,13 +260,15 @@ func revealRound(roundID uint64, seedHex string) {
 	if err != nil {
 		panic("invalid seed: " + err.Error())
 	}
-	if !fairness.VerifyCommit(seed[:], r.Commit) {
+	commit, _ := fairness.ParseHex32(r.Commit)
+	if !fairness.VerifyCommit(seed[:], commit) {
 		panic("seed does not match the commitment")
 	}
-	r.Seed = seed[:]
+	r.Seed = fairness.Hex(seed[:])
 	for _, b := range r.Bets {
-		n := int(fairness.Derive(r.Seed, r.ID, b.Player.String(), b.ClientSeed, 37))
-		pay := Payout(b.Wagers, n)
+		n := int(fairness.Derive(seed[:], r.ID, b.Player.String(), b.ClientSeed, Pockets))
+		ws, _ := ParseWagers(b.Wagers)
+		pay := Payout(ws, n)
 		b.Result = n
 		b.Payout = pay
 		b.Status = BetSettled

@@ -1,6 +1,7 @@
 package tavern
 
 import (
+	"chain/runtime"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func resetState() {
 	bank, reserved = 0, 0
 	rounds = avl.NewTree()
 	currentRound, lastRevealed = 0, 0
-	numberCounts = make([]int64, 37)
+	numberCounts = make([]int64, Pockets)
 	totalSpins, totalStaked, totalPaid = 0, 0, 0
 }
 
@@ -53,7 +54,7 @@ func panics(fn func()) (did bool) {
 
 func expectNumber(seedHex string, roundID uint64, player address, clientSeed string) int {
 	s, _ := fairness.ParseHex32(seedHex)
-	return int(fairness.Derive(s[:], roundID, player.String(), clientSeed, 37))
+	return int(fairness.Derive(s[:], roundID, player.String(), clientSeed, Pockets))
 }
 
 // setupRound funds the bank and opens round 1 with seed byte 1.
@@ -79,10 +80,10 @@ func TestParseWagers(t *testing.T) {
 		t.Fatalf("round trip: %s", wagersString(ws))
 	}
 	bad := []string{
-		"", "red", "red:0", "red:-5", "red:abc", "blue:10", "straight:37:10", "straight:-1:10",
+		"", "red", "red:0", "red:-5", "red:abc", "blue:10", "straight:37:10", "straight:-1:10", "dozen:00:10", "straight:01x:10",
 		"dozen:0:10", "dozen:4:10", "column:2", "straight:5:5:5", "red:501",
 		"red:300,black:300", // stake above MaxStake
-		"red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1", // too many wagers
+		"red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1,red:1", // too many wagers
 	}
 	for _, s := range bad {
 		if !panics(func() { ParseWagers(s) }) {
@@ -94,7 +95,7 @@ func TestParseWagers(t *testing.T) {
 func TestCoverage(t *testing.T) {
 	count := func(w Wager) int {
 		c := 0
-		for n := 0; n <= 36; n++ {
+		for n := 0; n < Pockets; n++ {
 			if w.covers(n) {
 				c++
 			}
@@ -115,12 +116,119 @@ func TestCoverage(t *testing.T) {
 		}
 	}
 	for _, k := range []string{"red", "black", "even", "odd", "low", "high"} {
-		if (Wager{Kind: k}).covers(0) {
-			t.Fatalf("%s must lose on 0", k)
+		if (Wager{Kind: k}).covers(0) || (Wager{Kind: k}).covers(DoubleZero) {
+			t.Fatalf("%s must lose on 0 and 00", k)
+		}
+	}
+	for tgt := 1; tgt <= 3; tgt++ {
+		if (Wager{Kind: "dozen", Target: tgt}).covers(DoubleZero) || (Wager{Kind: "column", Target: tgt}).covers(DoubleZero) {
+			t.Fatal("dozens and columns must lose on 00")
 		}
 	}
 	if !(Wager{Kind: "column", Target: 1}).covers(34) || !(Wager{Kind: "dozen", Target: 3}).covers(36) {
 		t.Fatal("column/dozen edges wrong")
+	}
+}
+
+func TestDoubleZero(t *testing.T) {
+	ws, stake := ParseWagers("straight:00:10,straight:0:5")
+	if stake != 15 || ws[0].Target != DoubleZero || ws[1].Target != 0 {
+		t.Fatalf("parse: %+v stake %d", ws, stake)
+	}
+	if wagersString(ws) != "straight:00:10,straight:0:5" {
+		t.Fatalf("round trip: %s", wagersString(ws))
+	}
+	if p := Payout(ws, DoubleZero); p != 360 {
+		t.Fatalf("Payout(00) = %d, want 360", p)
+	}
+	if p := Payout(ws, 0); p != 180 {
+		t.Fatalf("Payout(0) = %d, want 180", p)
+	}
+	if NumberName(DoubleZero) != "00" || NumberName(0) != "0" {
+		t.Fatal("NumberName")
+	}
+	// House edge: a straight bet returns 36 on 1 of 38 numbers.
+	var total int64
+	single, _ := ParseWagers("straight:7:1")
+	for n := 0; n < Pockets; n++ {
+		total += Payout(single, n)
+	}
+	if total != 36 {
+		t.Fatalf("sum of straight payouts over the wheel = %d, want 36 (edge 2/38)", total)
+	}
+}
+
+func TestSplitsAndCorners(t *testing.T) {
+	ws, stake := ParseWagers("split:20-17:10,split:00-3:5,corner:16:10,split:0-00:1")
+	if stake != 26 {
+		t.Fatalf("stake %d", stake)
+	}
+	// Canonical form: lower number first, 00 printed as 00.
+	if got := wagersString(ws); got != "split:17-20:10,split:3-00:5,corner:16:10,split:0-00:1" {
+		t.Fatalf("round trip: %s", got)
+	}
+	split, _ := ParseWagers("split:17-20:10")
+	for _, n := range []int{17, 20} {
+		if p := Payout(split, n); p != 180 {
+			t.Fatalf("split pays %d on %d, want 180", p, n)
+		}
+	}
+	corner, _ := ParseWagers("corner:16:10")
+	for _, n := range []int{16, 17, 19, 20} {
+		if p := Payout(corner, n); p != 90 {
+			t.Fatalf("corner pays %d on %d, want 90", p, n)
+		}
+	}
+	if Payout(corner, 18) != 0 || Payout(corner, 15) != 0 {
+		t.Fatal("corner 16 must not cover 15 or 18")
+	}
+	// Every inside bet keeps the same edge: total return over the wheel is 36.
+	for _, s := range []string{"split:17-20:1", "split:1-2:1", "split:0-00:1", "corner:1:1", "corner:32:1", "street:1:1", "street:34:1", "line:1:1", "line:31:1"} {
+		w, _ := ParseWagers(s)
+		var total int64
+		for n := 0; n < Pockets; n++ {
+			total += Payout(w, n)
+		}
+		if total != 36 {
+			t.Fatalf("%s returns %d over the wheel, want 36", s, total)
+		}
+	}
+	bad := []string{
+		"split:17-19:1", "split:3-4:1", "split:17-17:1", "split:0-3:1", "split:00-1:1", "split:36-39:1",
+		"split:17:1", "split:17-20", "corner:3:1", "corner:33:1", "corner:0:1", "corner:x:1", "corner:16",
+		"street:2:1", "street:0:1", "street:37:1", "line:34:1", "line:3:1", "line:0:1",
+	}
+	for _, s := range bad {
+		if !panics(func() { ParseWagers(s) }) {
+			t.Fatalf("ParseWagers(%q) should panic", s)
+		}
+	}
+}
+
+func TestStreetsAndLines(t *testing.T) {
+	street, _ := ParseWagers("street:13:10")
+	for n := 0; n < Pockets; n++ {
+		want := int64(0)
+		if n >= 13 && n <= 15 {
+			want = 120
+		}
+		if got := Payout(street, n); got != want {
+			t.Fatalf("street 13 pays %d on %d, want %d", got, n, want)
+		}
+	}
+	line, _ := ParseWagers("line:13:10")
+	for n := 0; n < Pockets; n++ {
+		want := int64(0)
+		if n >= 13 && n <= 18 {
+			want = 60
+		}
+		if got := Payout(line, n); got != want {
+			t.Fatalf("line 13 pays %d on %d, want %d", got, n, want)
+		}
+	}
+	ws, _ := ParseWagers("street:34:5,line:31:5")
+	if wagersString(ws) != "street:34:5,line:31:5" {
+		t.Fatalf("round trip: %s", wagersString(ws))
 	}
 }
 
@@ -245,12 +353,38 @@ func TestAdvance(cur realm, t *testing.T) {
 	if revive(func() { OpenRound(cross(cur), commitOf(seedHex(2))) }) == nil {
 		t.Fatal("cannot open a new round while the current one is open")
 	}
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Faucet(cross(cur))
+	PlaceBet(cross(cur), 1, "s", "red:1")
 	testing.SkipHeights(BettingBlocks)
+	testing.SetRealm(testing.NewUserRealm(house))
 	if id := Advance(cross(cur), seed, commitOf(seedHex(2))); id != 2 {
 		t.Fatalf("Advance() = %d, want 2", id)
 	}
 	if !getRound(1).Revealed() || currentRound != 2 || lastRevealed != 1 {
 		t.Fatal("Advance did not reveal 1 and open 2")
+	}
+}
+
+func TestEmptyRoundWaitsForFirstBet(cur realm, t *testing.T) {
+	setupRound(cur, t)
+	testing.SkipHeights(BettingBlocks * 50)
+	if ph := getRound(1).Phase(runtime.ChainHeight()); ph != "open" {
+		t.Fatalf("empty round phase %q, want open", ph)
+	}
+	if !strings.Contains(StateJSON(), `"closesAt":0`) {
+		t.Fatalf("closesAt should be 0: %s", StateJSON())
+	}
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Faucet(cross(cur))
+	PlaceBet(cross(cur), 1, "s", "red:1")
+	want := runtime.ChainHeight() + BettingBlocks
+	if getRound(1).ClosesAt != want {
+		t.Fatalf("ClosesAt = %d, want %d", getRound(1).ClosesAt, want)
+	}
+	testing.SkipHeights(BettingBlocks)
+	if ph := getRound(1).Phase(runtime.ChainHeight()); ph != "closed" {
+		t.Fatalf("phase %q, want closed", ph)
 	}
 }
 
@@ -327,10 +461,17 @@ func TestBetValidation(cur realm, t *testing.T) {
 func TestPruneRounds(cur realm, t *testing.T) {
 	resetState()
 	testing.SetRealm(testing.NewUserRealm(house))
+	FundBank(cross(cur), 100000)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Faucet(cross(cur))
 	for i := 0; i < MaxStoredRounds+5; i++ {
 		s := seedHex(byte(i))
+		testing.SetRealm(testing.NewUserRealm(house))
 		OpenRound(cross(cur), commitOf(s))
+		testing.SetRealm(testing.NewUserRealm(alice))
+		PlaceBet(cross(cur), currentRound, "s", "red:1")
 		testing.SkipHeights(BettingBlocks)
+		testing.SetRealm(testing.NewUserRealm(house))
 		Reveal(cross(cur), currentRound, s)
 	}
 	if rounds.Size() != MaxStoredRounds {
@@ -338,6 +479,9 @@ func TestPruneRounds(cur realm, t *testing.T) {
 	}
 	if getRound(1) != nil || getRound(uint64(MaxStoredRounds+5)) == nil {
 		t.Fatal("pruned the wrong rounds")
+	}
+	if len(getPlayer(alice).Rounds) != MaxPlayerHistory {
+		t.Fatalf("player history = %d, want %d", len(getPlayer(alice).Rounds), MaxPlayerHistory)
 	}
 }
 
@@ -383,7 +527,7 @@ func TestRender(cur realm, t *testing.T) {
 	Faucet(cross(cur))
 	PlaceBet(cross(cur), 1, "`x`|y", "red:10")
 	home := Render("")
-	if !strings.Contains(home, "Ronda **#1**") || !strings.Contains(home, "$help&func=PlaceBet") {
+	if !strings.Contains(home, "Round **#1**") || !strings.Contains(home, "$help&func=PlaceBet") {
 		t.Fatalf("home:\n%s", home)
 	}
 	testing.SkipHeights(BettingBlocks)
