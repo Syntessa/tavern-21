@@ -1,0 +1,5 @@
+pingtick
+croupier
+bin/
+deploy/
+*.env

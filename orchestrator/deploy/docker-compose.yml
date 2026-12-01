@@ -1,0 +1,21 @@
+# Run on the VPS from this directory:  docker compose up -d --build
+# Logs:                                  docker compose logs -f croupier
+services:
+  croupier:
+    build: ..
+    image: tavern-croupier
+    restart: always
+    # Same uid as the owner of the mounted key and secret files.
+    user: "${UID:-1000}:${GID:-1000}"
+    env_file: croupier.env # TAVERN_HOUSE_PASSWORD (chmod 600!)
+    command:
+      - run
+      - -network=onyx
+      - -home=/keys
+      - -secret-file=/secret/master.secret
+    volumes:
+      - ${GNOKEY_HOME:-~/.config/gno}:/keys
+      - ${TAVERN_SECRET_DIR:-~/.config/tavern}:/secret:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }

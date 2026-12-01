@@ -58,14 +58,29 @@ func Derive(seed []byte, roundID uint64, player, clientSeed string, modulus uint
 }
 
 // RoundSeed derives the house seed of a round from the master secret:
-// S_r = HMAC-SHA256(master, "tavern-round" || be64(roundID)). The house only
-// needs to keep the master secret to be able to reveal any round.
-func RoundSeed(master []byte, roundID uint64) ([]byte, error) {
+//
+//	S_r = HMAC-SHA256(master, "tavern-round" || len(domain) || domain || be64(roundID))
+//
+// domain identifies one deployment of the realm (its package path and the
+// height it was deployed at, see Domain), so the same master secret never
+// produces the same seed twice, even if a redeployment restarts round IDs.
+// The house only needs to keep the master secret to reveal any round.
+func RoundSeed(master []byte, domain string, roundID uint64) ([]byte, error) {
 	if len(master) < 32 {
 		return nil, fmt.Errorf("fairness: master secret must be at least 32 bytes, got %d", len(master))
 	}
+	if domain == "" || len(domain) > 255 {
+		return nil, errors.New("fairness: domain must be 1..255 bytes")
+	}
 	mac := hmac.New(sha256.New, master)
 	mac.Write([]byte("tavern-round"))
+	mac.Write([]byte{byte(len(domain))})
+	mac.Write([]byte(domain))
 	mac.Write(binary.BigEndian.AppendUint64(nil, roundID))
 	return mac.Sum(nil), nil
+}
+
+// Domain identifies one deployment of the realm: "<pkgPath>@<epoch>".
+func Domain(pkgPath string, epoch int64) string {
+	return fmt.Sprintf("%s@%d", pkgPath, epoch)
 }

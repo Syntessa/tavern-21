@@ -51,47 +51,59 @@ func TestVerifyCommitRejects(t *testing.T) {
 
 func TestRoundSeed(t *testing.T) {
 	master := make([]byte, 32)
-	a, _ := RoundSeed(master, 1)
-	b, _ := RoundSeed(master, 1)
-	c, _ := RoundSeed(master, 2)
+	d := Domain("gno.land/r/x/tavern", 100)
+	a, _ := RoundSeed(master, d, 1)
+	b, _ := RoundSeed(master, d, 1)
+	c, _ := RoundSeed(master, d, 2)
 	if len(a) != SeedSize || !reflect.DeepEqual(a, b) || reflect.DeepEqual(a, c) {
 		t.Fatal("RoundSeed must be deterministic, 32 bytes and differ per round")
 	}
-	if _, err := RoundSeed(master[:31], 1); err == nil {
+	// A redeployment (new epoch or new path) must give different seeds for
+	// the same round IDs.
+	e, _ := RoundSeed(master, Domain("gno.land/r/x/tavern", 200), 1)
+	f, _ := RoundSeed(master, Domain("gno.land/r/x/tavern/v1", 100), 1)
+	if reflect.DeepEqual(a, e) || reflect.DeepEqual(a, f) {
+		t.Fatal("seeds must differ across deployments")
+	}
+	if _, err := RoundSeed(master[:31], d, 1); err == nil {
 		t.Fatal("short master accepted")
+	}
+	if _, err := RoundSeed(master, "", 1); err == nil {
+		t.Fatal("empty domain accepted")
 	}
 }
 
-// TestRouletteUniformity runs 1,000,000 spins and checks the distribution
-// with a chi-square test (36 degrees of freedom), plus the expected RTP of
-// a straight-up bet (36/37 ≈ 97.3%).
+// TestRouletteUniformity runs 1,000,000 spins of the American wheel (38
+// pockets, 37 = 00) and checks the distribution with a chi-square test (37
+// degrees of freedom), plus the expected RTP of a straight-up bet
+// (36/38 ≈ 94.7%).
 func TestRouletteUniformity(t *testing.T) {
 	if testing.Short() {
 		t.Skip("long test")
 	}
 	const spins = 1_000_000
 	seed := make([]byte, SeedSize)
-	var counts [37]int
+	var counts [38]int
 	for i := 0; i < spins; i++ {
-		n, err := Derive(seed, uint64(i), "g1player", "client", 37)
+		n, err := Derive(seed, uint64(i), "g1player", "client", 38)
 		if err != nil {
 			t.Fatal(err)
 		}
 		counts[n]++
 	}
-	expected := float64(spins) / 37
+	expected := float64(spins) / 38
 	chi2 := 0.0
 	for _, c := range counts {
 		d := float64(c) - expected
 		chi2 += d * d / expected
 	}
-	// Critical value for df=36 at p=0.001 is 67.99.
-	if chi2 > 67.99 {
+	// Critical value for df=37 at p=0.001 is 69.35.
+	if chi2 > 69.35 {
 		t.Fatalf("chi-square %.2f too high: distribution not uniform (%v)", chi2, counts)
 	}
 	rtp := float64(counts[17]) * 36 / spins
-	if math.Abs(rtp-36.0/37) > 0.02 {
-		t.Fatalf("straight-up RTP %.4f, want ≈ %.4f", rtp, 36.0/37)
+	if math.Abs(rtp-36.0/38) > 0.02 {
+		t.Fatalf("straight-up RTP %.4f, want ≈ %.4f", rtp, 36.0/38)
 	}
-	t.Logf("chi-square=%.2f (df=36), straight-up RTP on 17=%.4f", chi2, rtp)
+	t.Logf("chi-square=%.2f (df=37), straight-up RTP on 17=%.4f", chi2, rtp)
 }

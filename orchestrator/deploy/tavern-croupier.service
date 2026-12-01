@@ -1,0 +1,37 @@
+# systemd unit for the Tavern Royale croupier.
+#
+#   sudo install -m 644 tavern-croupier.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tavern-croupier
+#   journalctl -u tavern-croupier -f          # logs (grep ALERT for alerts)
+#
+# The key password lives in /etc/tavern/croupier.env (root:root, mode 600):
+#   TAVERN_HOUSE_PASSWORD=...
+[Unit]
+Description=Tavern Royale croupier (house orchestrator)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tavern
+Group=tavern
+EnvironmentFile=/etc/tavern/croupier.env
+ExecStart=/usr/local/bin/croupier run -network onyx
+Restart=always
+RestartSec=5
+
+# Hardening: the croupier only needs the network, its keybase (the keybase
+# takes a write lock) and its master secret.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/tavern/.config/gno
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
