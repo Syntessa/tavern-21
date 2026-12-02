@@ -84,3 +84,32 @@ func RoundSeed(master []byte, domain string, roundID uint64) ([]byte, error) {
 func Domain(pkgPath string, epoch int64) string {
 	return fmt.Sprintf("%s@%d", pkgPath, epoch)
 }
+
+// ChainSeed derives the top link s_N of a blackjack chain:
+// HMAC-SHA256(master, "tavern-bj-chain" || len(domain) || domain || be64(chainID)).
+func ChainSeed(master []byte, domain string, chainID uint64) ([]byte, error) {
+	if len(master) < 32 {
+		return nil, fmt.Errorf("fairness: master secret must be at least 32 bytes, got %d", len(master))
+	}
+	if domain == "" || len(domain) > 255 {
+		return nil, errors.New("fairness: domain must be 1..255 bytes")
+	}
+	mac := hmac.New(sha256.New, master)
+	mac.Write([]byte("tavern-bj-chain"))
+	mac.Write([]byte{byte(len(domain))})
+	mac.Write([]byte(domain))
+	mac.Write(binary.BigEndian.AppendUint64(nil, chainID))
+	return mac.Sum(nil), nil
+}
+
+// BuildChain returns s_0..s_n with s_n = top and s_{k-1} = sha256(s_k).
+// s_0 is the anchor the house commits to; s_1, s_2… are revealed in order.
+func BuildChain(top []byte, n int) [][]byte {
+	out := make([][]byte, n+1)
+	out[n] = append([]byte{}, top...)
+	for k := n; k > 0; k-- {
+		h := sha256.Sum256(out[k])
+		out[k-1] = h[:]
+	}
+	return out
+}

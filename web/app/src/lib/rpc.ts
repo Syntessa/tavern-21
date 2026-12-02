@@ -5,7 +5,7 @@
 // sending anything until the time it asked for has passed: no poller can
 // extend the ban by retrying.
 import { NETWORK, REALM } from "./config";
-import type { PlayerState, Round, Stats, TableState } from "./types";
+import type { BlackjackTable, PlayerHands, PlayerState, Round, Stats, TableState } from "./types";
 
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64 = (s: string) =>
@@ -89,6 +89,8 @@ export const getState = () => qevalJSON<TableState>("StateJSON()");
 export const getRound = (id: number) => qevalJSON<Round | null>(`RoundJSON(${id})`);
 export const getPlayer = (addr: string) => qevalJSON<PlayerState>(`PlayerJSON("${addr}")`);
 export const getStats = () => qevalJSON<Stats>("StatsJSON()");
+export const getBlackjack = () => qevalJSON<BlackjackTable>("BlackjackJSON()");
+export const getPlayerHands = (addr: string) => qevalJSON<PlayerHands>(`PlayerHandsJSON("${addr}")`);
 
 /** GNOT balance of an address, in ugnot. */
 export async function getGnot(addr: string): Promise<number> {

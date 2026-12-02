@@ -632,6 +632,8 @@ No lo doy por hecho de memoria. Hay que comprobarlo el primer día en https://do
 - [x] **Orquestador:** `gnoclient` (cliente Go oficial, en `gno.land/pkg/gnoclient` del repo de Gno) para firmar y enviar `MsgCall`.
 - [x] **Frontend:** no hace falta ninguna librería. Las consultas son `fetch` a JSON-RPC `abci_query` con `vm/qeval` (el RPC de Onyx permite CORS). Para firmar, `window.adena`: `AddEstablish`, `SwitchNetwork`/`AddNetwork`, `GetAccount` y `DoContract` con un mensaje `/vm.m_call`, sin indicar gas (lo estima Adena). **Probado en Onyx el 2 dic** (`web/ping`). `DoContract` no siempre devuelve la altura del bloque, y el hash llega en hexadecimal.
 
+> ✅ **Blackjack (Twenty-One) implementado el 2 dic** en el mismo realm `tavern`: pool de cadenas pre-comprometidas (`CommitChains`), reparto de 3 cartas en una transacción, pedir/plantarse/doblar, crupier que se planta en todos los 17, natural 3:2, timeouts para la casa (pago máximo) y para el jugador (`ForceStand`). El croupier rellena el pool hasta 8 cadenas y revela con una sola consulta por ciclo (`CroupierJSON`). Probado de punta a punta en gnodev; desplegar el realm cuesta ~78,5M de gas.
+>
 > ✅ **Hito del día 4 cumplido el 2 dic:** `fairness` y `tavern` (privado, epoch 1576146) desplegados en Onyx; el croupier corre como servicio systemd y reveló la ronda 1 (apuesta `red:20`, número 33, verificado también de forma independiente en Python).
 >
 > ✅ **Hito del día 2 cumplido el 2 dic:** `tavern_ping` desplegado en Onyx; el orquestador Go firma `HouseTick`, la web firma `Ping` con Adena y lee el estado, y gnoweb lo muestra.

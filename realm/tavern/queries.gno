@@ -163,3 +163,104 @@ func (o *obj) num(k string, v any) {
 
 func (o *obj) unum(k string, v uint64) { o.raw(k, strconv.FormatUint(v, 10)) }
 func (o *obj) done() string            { return "{" + strings.Join(o.parts, ",") + "}" }
+
+// BlackjackJSON returns the blackjack table: parameters, the committed chain
+// pool and the hands waiting for the house (what the croupier must reveal).
+func BlackjackJSON() string {
+	h := runtime.ChainHeight()
+	o := newObj()
+	o.num("height", h)
+	o.num("epoch", epoch)
+	o.num("pool", len(bjPool))
+	o.num("active", bjActive.Size())
+	o.unum("nextChainId", bjNextChainID)
+	p := newObj()
+	p.num("minBet", BJMinBet)
+	p.num("maxBet", BJMaxBet)
+	p.num("chainLength", BJChainLength)
+	p.num("maxPool", BJMaxPool)
+	p.num("revealTimeout", BJRevealTimeout)
+	p.num("playerTimeout", BJPlayerTimeout)
+	o.raw("params", p.done())
+	var pending []string
+	bjActive.Iterate("", "", func(_ string, v any) bool {
+		hand := mustHand(v.(uint64))
+		if hand.Phase == BJDeal || hand.Phase == BJHit || hand.Phase == BJDealer {
+			pending = append(pending, handJSON(hand))
+		}
+		return false
+	})
+	o.raw("pending", "["+strings.Join(pending, ",")+"]")
+	return o.done()
+}
+
+// HandJSON returns one hand with its cards and revealed links, or "null".
+func HandJSON(handID uint64) string {
+	hand := getHand(handID)
+	if hand == nil {
+		return "null"
+	}
+	return handJSON(hand)
+}
+
+// PlayerHandsJSON returns the player's open hand (or null) and recent hands.
+func PlayerHandsJSON(addr address) string {
+	o := newObj()
+	if v := bjActive.Get(addr.String()); v != nil {
+		o.raw("active", handJSON(mustHand(v.(uint64))))
+	} else {
+		o.raw("active", "null")
+	}
+	var recent []string
+	hist := bjHistoryOf(addr)
+	for i := len(hist) - 1; i >= 0; i-- {
+		if hand := getHand(hist[i]); hand != nil {
+			recent = append(recent, handJSON(hand))
+		}
+	}
+	o.raw("recent", "["+strings.Join(recent, ",")+"]")
+	return o.done()
+}
+
+func handJSON(h *Hand) string {
+	o := newObj()
+	o.unum("id", h.ID)
+	o.str("player", h.Player.String())
+	o.str("clientSeed", h.ClientSeed)
+	o.num("bet", h.Bet)
+	o.raw("doubled", strconv.FormatBool(h.Doubled))
+	o.unum("chainId", h.ChainID)
+	o.str("anchor", h.Anchor)
+	links := make([]string, len(h.Links))
+	for i, l := range h.Links {
+		links[i] = strconv.Quote(l)
+	}
+	o.raw("links", "["+strings.Join(links, ",")+"]")
+	o.raw("playerCards", intsJSON(h.PCards))
+	o.raw("dealerCards", intsJSON(h.DCards))
+	pt, ps := HandValue(h.PCards)
+	dt, _ := HandValue(h.DCards)
+	o.num("playerTotal", pt)
+	o.raw("playerSoft", strconv.FormatBool(ps))
+	o.num("dealerTotal", dt)
+	o.str("phase", h.Phase)
+	o.num("since", h.Since)
+	o.str("outcome", h.Outcome)
+	o.num("payout", h.Payout)
+	o.num("maxPayout", h.MaxPayout)
+	return o.done()
+}
+
+func intsJSON(xs []int) string {
+	parts := make([]string, len(xs))
+	for i, x := range xs {
+		parts[i] = strconv.Itoa(x)
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+// CroupierJSON returns everything the house orchestrator needs in one
+// query: the roulette table and the blackjack table.
+func CroupierJSON() string {
+	return `{"table":` + StateJSON() + `,"blackjack":` + BlackjackJSON() + `}`
+}

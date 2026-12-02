@@ -18,6 +18,9 @@ type State struct {
 	LastRevealed uint64 `json:"lastRevealed"`
 	Params       Params `json:"params"`
 	Round        *Round `json:"round"`
+
+	// Blackjack is the blackjack table, when read through CroupierJSON().
+	Blackjack *BJState `json:"-"`
 }
 
 type Params struct {
@@ -56,6 +59,25 @@ func ParseState(qevalOut string) (State, error) {
 	if err := json.Unmarshal([]byte(js), &s); err != nil {
 		return State{}, fmt.Errorf("parse StateJSON: %w", err)
 	}
+	return s, nil
+}
+
+// ParseCroupier parses the raw vm/qeval output of CroupierJSON():
+// {"table": StateJSON, "blackjack": BlackjackJSON}.
+func ParseCroupier(qevalOut string) (State, error) {
+	js, err := UnquoteQEvalString(qevalOut)
+	if err != nil {
+		return State{}, err
+	}
+	var both struct {
+		Table     State   `json:"table"`
+		Blackjack BJState `json:"blackjack"`
+	}
+	if err := json.Unmarshal([]byte(js), &both); err != nil {
+		return State{}, fmt.Errorf("parse CroupierJSON: %w", err)
+	}
+	s := both.Table
+	s.Blackjack = &both.Blackjack
 	return s, nil
 }
 

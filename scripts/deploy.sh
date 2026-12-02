@@ -26,8 +26,8 @@ echo "Deploying $PKGPATH to $NETWORK ($CHAINID) with key $KEY"
 gnokey maketx addpkg \
   -pkgdir "$PKGDIR" \
   -pkgpath "$PKGPATH" \
-  -gas-fee 100000ugnot \
-  -gas-wanted 100000000 \
+  -gas-fee 105000ugnot \
+  -gas-wanted 105000000 \
   -max-deposit 50000000ugnot \
   -broadcast \
   -chainid "$CHAINID" \

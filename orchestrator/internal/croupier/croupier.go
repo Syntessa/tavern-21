@@ -133,6 +133,9 @@ func NextDelay(cfg Config, last *State, failures int, err error) time.Duration {
 	if last == nil || last.Round == nil {
 		return cfg.PollInterval // a round must be opened
 	}
+	if last.Blackjack != nil && last.Blackjack.Active > 0 {
+		return cfg.PollInterval // hands in play: hits and stands need quick cards
+	}
 	switch r := last.Round; {
 	case r.Phase == PhaseClosed, r.Phase == PhaseRevealed, r.Phase == PhaseExpired:
 		return cfg.PollInterval
@@ -162,6 +165,14 @@ func (c *Croupier) Tick() error {
 	}
 
 	domain := fairness.Domain(c.cfg.Realm, s.Epoch)
+
+	// Blackjack first: a player is waiting for each of these cards.
+	if s.Blackjack != nil {
+		if err := c.tickBlackjack(domain, s.Blackjack); err != nil {
+			return err
+		}
+	}
+
 	canReveal := true
 	if s.Round != nil && s.Round.Phase == PhaseClosed {
 		canReveal = c.opens(domain, s.Round)
@@ -202,6 +213,26 @@ func (c *Croupier) Tick() error {
 		c.log.Info("round revealed and next opened",
 			"revealed", prev, "bets", s.Round.BetCount, "opened", a.RoundID,
 			"height", res.Height, "gas", res.GasUsed, "fee", res.Fee)
+	}
+	return nil
+}
+
+// tickBlackjack sends the blackjack calls PlanBlackjack decides.
+func (c *Croupier) tickBlackjack(domain string, bj *BJState) error {
+	calls, warnings, err := PlanBlackjack(c.master, domain, bj)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		c.log.Warn(w)
+		c.alert.Alert("bj-"+w, w)
+	}
+	for _, call := range calls {
+		res, err := c.chain.Call(call.Func, call.Args...)
+		if err != nil {
+			return fmt.Errorf("%s (%s): %w", call.Func, call.Note, err)
+		}
+		c.log.Info("blackjack", "action", call.Note, "height", res.Height, "gas", res.GasUsed, "fee", res.Fee)
 	}
 	return nil
 }

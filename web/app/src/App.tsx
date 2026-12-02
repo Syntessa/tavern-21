@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Board } from "./components/Board";
 import { ChipRack, LastSpins, type Toast, Toasts } from "./components/Bottom";
-import { Header } from "./components/Header";
+import { BlackjackTable } from "./components/BlackjackTable";
+import { type Game, Header } from "./components/Header";
 import { RoundPanel } from "./components/RoundPanel";
 import { SealPanel } from "./components/SealPanel";
 import { type Ball, Wheel } from "./components/Wheel";
+import { useBlackjack } from "./hooks/useBlackjack";
 import { useChainClock } from "./hooks/useChainClock";
 import { useCountdown } from "./hooks/useCountdown";
 import { useNow } from "./hooks/useNow";
@@ -25,8 +27,16 @@ import {
 } from "./lib/roulette";
 
 export default function App() {
-  const table = useTable();
+  const [game, setGameState] = useState<Game>(() => (window.location.hash === "#twenty-one" ? "twentyone" : "roulette"));
+  const setGame = (g: Game) => {
+    setGameState(g);
+    window.history.replaceState(null, "", g === "twentyone" ? "#twenty-one" : "#roulette");
+  };
+  const table = useTable(game === "roulette");
   const wallet = useWallet();
+  // ?as=<address> shows a player's hands read-only (demos, recordings): it never signs.
+  const viewAs = useMemo(() => new URLSearchParams(window.location.search).get("as"), []);
+  const bj = useBlackjack(wallet.address ?? viewAs, game === "twentyone");
   const now = useNow();
 
   const [layout, setLayout] = useState<Layout>({});
@@ -145,6 +155,22 @@ export default function App() {
       ? `Next refill in ~${Math.ceil(((nextFaucet - state.height) * BLOCK_SECONDS) / 60)} min`
       : null;
 
+  /** Signs a realm call; returns whether it went through. */
+  const bjAction = async (func: string, args: string[], success: string) => {
+    setBusy(true);
+    try {
+      await wallet.call(func, args);
+      toast("ok", success);
+      await bj.refresh();
+      return true;
+    } catch (e) {
+      toast("err", e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const faucet = async () => {
     setBusy(true);
     try {
@@ -199,6 +225,8 @@ export default function App() {
     <div className="page">
       <div className="container">
         <Header
+          game={game}
+          onGame={setGame}
           height={Math.max(clock?.height ?? 0, state?.height ?? 0) || null}
           address={address}
           balance={wallet.player?.balance ?? null}
@@ -206,7 +234,7 @@ export default function App() {
           onConnect={connect}
         />
 
-        {table.error && (
+        {game === "roulette" && table.error && (
           <p className="banner-error" role="status">
             {table.error.startsWith("The Gno RPC asked us to slow down")
               ? table.error
@@ -214,6 +242,36 @@ export default function App() {
           </p>
         )}
 
+        {game === "twentyone" ? (
+          <>
+            <BlackjackTable
+              address={address}
+              balance={wallet.player?.balance ?? null}
+              height={Math.max(clock?.height ?? 0, bj.table?.height ?? 0) || null}
+              hands={bj.hands}
+              table={bj.table}
+              busy={busy}
+              onConnect={connect}
+              onAction={bjAction}
+            />
+            <section className="bottom">
+              <div className="rack">
+                <span className="eyebrow">CHIPS · {wallet.player ? `${wallet.player.balance.toLocaleString("en-US")} TAV` : "—"}</span>
+                <div className="rack-actions">
+                  <button type="button" className="btn-text" onClick={faucet} disabled={!canFaucet} title={faucetNote ?? undefined}>
+                    Get 1,000 TAV
+                  </button>
+                </div>
+                {faucetNote && <span className="field-help">{faucetNote}</span>}
+              </div>
+              <BlackjackHistory hands={bj.hands?.recent ?? []} />
+            </section>
+            <footer className="footer">
+              <p>Chips have no monetary value · every card is verifiable in your browser · no hole card, dealer stands on all 17s</p>
+            </footer>
+          </>
+        ) : (
+          <>
         <main id="table" className="salon">
           <SealPanel current={current} revealed={featured} focusPlayer={address} />
 
@@ -272,8 +330,27 @@ export default function App() {
         <footer className="footer">
           <p>Chips have no monetary value · every spin is verifiable in your browser · American roulette, house edge 5.26%</p>
         </footer>
+          </>
+        )}
       </div>
       <Toasts toasts={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+    </div>
+  );
+}
+
+function BlackjackHistory({ hands }: { hands: import("./lib/types").Hand[] }) {
+  const done = hands.filter((h) => h.phase === "settled" || h.phase === "timedout");
+  return (
+    <div className="spins">
+      <span className="eyebrow">LAST HANDS</span>
+      <ol className="spins-list">
+        {done.length === 0 && <li className="spins-empty">No hands yet</li>}
+        {done.slice(0, 10).map((h) => (
+          <li key={h.id} className={`spin ${h.payout > h.bet ? "is-green" : h.payout === h.bet ? "is-black" : "is-red"}`} title={`Hand ${h.id}: ${h.outcome}`}>
+            {h.playerTotal}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

@@ -21,6 +21,10 @@ func resetState() {
 	currentRound, lastRevealed = 0, 0
 	numberCounts = make([]int64, Pockets)
 	totalSpins, totalStaked, totalPaid = 0, 0, 0
+	bjPool = nil
+	bjNextChainID, bjNextHandID = 1, 1
+	bjHands, bjActive, bjHistory = avl.NewTree(), avl.NewTree(), avl.NewTree()
+	bjStats = map[string]int64{}
 }
 
 func seedHex(b byte) string {

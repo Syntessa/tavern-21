@@ -31,6 +31,12 @@ func Render(path string) string {
 		return renderPlayer(address(strings.TrimPrefix(path, "player/")))
 	case path == "stats":
 		return renderStats()
+	case strings.HasPrefix(path, "hand/"):
+		id, err := strconv.ParseUint(strings.TrimPrefix(path, "hand/"), 10, 64)
+		if err != nil {
+			return "# Invalid hand\n"
+		}
+		return renderHand(id)
 	}
 	return "# 404\n\n[Back to the table](" + realmLink("") + ")\n"
 }
@@ -216,4 +222,44 @@ func realmLink(path string) string {
 		return pkg
 	}
 	return pkg + ":" + path
+}
+
+func renderHand(id uint64) string {
+	h := getHand(id)
+	if h == nil {
+		return "# Hand #" + strconv.FormatUint(id, 10) + "\n\nIt does not exist or has been pruned.\n"
+	}
+	cards := func(cs []int) string {
+		if len(cs) == 0 {
+			return "–"
+		}
+		names := make([]string, len(cs))
+		for i, c := range cs {
+			names[i] = CardName(c)
+		}
+		return strings.Join(names, " ")
+	}
+	pt, _ := HandValue(h.PCards)
+	dt, _ := HandValue(h.DCards)
+	out := "# Twenty-One · hand #" + strconv.FormatUint(id, 10) + "\n\n" + disclaimer
+	out += "- Player: [" + shortAddr(h.Player) + "](" + realmLink("player/"+h.Player.String()) + ") · seed " +
+		sanitize.InlineCode(h.ClientSeed) + " · bet " + strconv.FormatInt(h.Bet, 10) + " TAV\n"
+	out += "- Player cards: **" + cards(h.PCards) + "** (" + strconv.Itoa(pt) + ")\n"
+	out += "- Dealer cards: **" + cards(h.DCards) + "** (" + strconv.Itoa(dt) + ")\n"
+	out += "- Phase: " + h.Phase
+	if h.Outcome != "" {
+		out += " · " + h.Outcome + " · paid " + strconv.FormatInt(h.Payout, 10) + " TAV"
+	}
+	out += "\n\n## Verify it yourself\n\nChain " + strconv.FormatUint(h.ChainID, 10) + ", committed before the hand: `s0 = " + h.Anchor + "`\n\n"
+	out += "| # | Link s_k | sha256(s_k) == s_(k-1) |\n|---|---|---|\n"
+	prev := h.Anchor
+	for i, l := range h.Links {
+		link, _ := fairness.ParseHex32(l)
+		p, _ := fairness.ParseHex32(prev)
+		out += "| " + strconv.Itoa(i+1) + " | `" + l + "` | " + checkMark(fairness.VerifyChainLink(link[:], p)) + " |\n"
+		prev = l
+	}
+	out += "\nCard k = `uint64_be(sha256(s_k ‖ uint64_be(hand) ‖ len(player) ‖ player ‖ player_seed)[0:8]) mod 52`; " +
+		"rank = card mod 13 (0 = A), suit = card / 13 (♠ ♥ ♦ ♣). Cards are dealt player, dealer, player, then in order.\n"
+	return out
 }

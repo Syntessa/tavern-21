@@ -62,3 +62,42 @@ export interface Stats {
   paid: number;
   counts: number[];
 }
+
+// Blackjack (Twenty-One) views.
+
+export type HandPhase = "deal" | "player" | "hit" | "dealer" | "settled" | "timedout";
+
+export interface Hand {
+  id: number;
+  player: string;
+  clientSeed: string;
+  bet: number;
+  doubled: boolean;
+  chainId: number;
+  anchor: string;
+  links: string[];
+  playerCards: number[];
+  dealerCards: number[];
+  playerTotal: number;
+  playerSoft: boolean;
+  dealerTotal: number;
+  phase: HandPhase;
+  since: number;
+  outcome: string;
+  payout: number;
+  maxPayout: number;
+}
+
+export interface BlackjackTable {
+  height: number;
+  epoch: number;
+  pool: number;
+  active: number;
+  nextChainId: number;
+  params: { minBet: number; maxBet: number; chainLength: number; revealTimeout: number; playerTimeout: number };
+}
+
+export interface PlayerHands {
+  active: Hand | null;
+  recent: Hand[];
+}

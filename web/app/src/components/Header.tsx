@@ -1,6 +1,10 @@
 import { NETWORK } from "../lib/config";
 
+export type Game = "roulette" | "twentyone";
+
 interface Props {
+  game: Game;
+  onGame: (g: Game) => void;
   height: number | null;
   address: string | null;
   balance: number | null;
@@ -11,16 +15,30 @@ interface Props {
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-export function Header({ height, address, balance, connecting, onConnect }: Props) {
+export function Header({ game, onGame, height, address, balance, connecting, onConnect }: Props) {
   return (
     <header className="header">
       <nav aria-label="Main" className="header-nav">
-        <a href="#table" aria-current="page">
+        <a
+          href="#roulette"
+          aria-current={game === "roulette" ? "page" : undefined}
+          onClick={(e) => {
+            e.preventDefault();
+            onGame("roulette");
+          }}
+        >
           Roulette
         </a>
-        <span className="header-soon" title="Coming soon">
+        <a
+          href="#twenty-one"
+          aria-current={game === "twentyone" ? "page" : undefined}
+          onClick={(e) => {
+            e.preventDefault();
+            onGame("twentyone");
+          }}
+        >
           Twenty-One
-        </span>
+        </a>
         <a href="#seal">The Seal</a>
       </nav>
       <div className="brand">

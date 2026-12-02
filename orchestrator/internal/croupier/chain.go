@@ -77,8 +77,17 @@ func NewGnoChain(cfg GnoChainConfig) (*GnoChain, error) {
 
 func (c *GnoChain) HouseAddress() string { return c.house.String() }
 
+// State reads both tables in one query (CroupierJSON). A realm deployed
+// before blackjack only has StateJSON: then the blackjack part is nil.
 func (c *GnoChain) State() (State, error) {
-	out, _, err := c.client.QEval(c.pkgPath, "StateJSON()")
+	out, _, err := c.client.QEval(c.pkgPath, "CroupierJSON()")
+	if err == nil {
+		return ParseCroupier(out)
+	}
+	if !strings.Contains(err.Error(), "CroupierJSON") {
+		return State{}, fmt.Errorf("query state: %w", err)
+	}
+	out, _, err = c.client.QEval(c.pkgPath, "StateJSON()")
 	if err != nil {
 		return State{}, fmt.Errorf("query state: %w", err)
 	}

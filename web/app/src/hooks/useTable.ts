@@ -13,7 +13,7 @@ const ROUND_REFRESH_MS = 30_000;
  * round's bets are only re-read when the state says the round changed (new
  * round, new bet, new phase); revealed rounds are read once and cached.
  */
-export function useTable() {
+export function useTable(enabled = true) {
   const [state, setState] = useState<TableState | null>(null);
   const [current, setCurrent] = useState<Round | null>(null);
   const [revealed, setRevealed] = useState<Round[]>([]);
@@ -59,7 +59,7 @@ export function useTable() {
     }
   }, []);
 
-  usePolling(refresh, POLL_MS);
+  usePolling(refresh, POLL_MS, enabled);
 
   const refreshNow = useCallback(() => refresh(true).catch(() => {}), [refresh]);
   return { state, current, revealed, error, refresh: refreshNow };
