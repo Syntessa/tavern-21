@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- SEO -->
+    <title>Tavern21 · Provably fair roulette on Gno.land</title>
+    <meta
+      name="description"
+      content="An Art Deco salon for provably fair American roulette, fully on-chain on Gno.land. The house seals its seed before you bet and every spin is verified in your browser. Free chips, no real money."
+    />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#0a0b0d" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="application-name" content="Tavern21" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tavern21" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:title" content="Tavern21 · Provably fair roulette, fully on-chain" />
+    <meta
+      property="og:description"
+      content="The house seals its seed before you bet. Every spin is verified in your browser. American roulette on Gno.land, with free chips."
+    />
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Tavern21, the private salon: an Art Deco American roulette wheel in black and gold, with the tagline provably fair roulette, fully on-chain."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Tavern21 · Provably fair roulette, fully on-chain" />
+    <meta
+      name="twitter:description"
+      content="The house seals its seed before you bet. Every spin is verified in your browser. Free chips on Gno.land."
+    />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/og.png" />
+    <meta name="twitter:image:alt" content="Tavern21 Art Deco roulette wheel in black and gold." />
+
+    <!-- Icons -->
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Tavern21",
+        "alternateName": "Tavern21 · The Private Salon",
+        "url": "%VITE_SITE_URL%/",
+        "image": "%VITE_SITE_URL%/og.png",
+        "description": "Provably fair American roulette, fully on-chain on Gno.land. The house commits to its seed before every round and each player adds their own, so every spin can be verified in the browser. Chips have no monetary value.",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any (web browser with the Adena wallet)",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+
+    <!-- Wallets and gnoweb -->
+    <meta name="gnoconnect:rpc" content="https://rpc.onyx.testnets.gno.land:443" />
+    <meta name="gnoconnect:chainid" content="onyx-1" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Limelight&family=Josefin+Sans:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    />
+  </head>
+  <body>
+    <noscript>
+      <p style="color: #e3cc93; font-family: sans-serif; text-align: center; padding: 40px">
+        Tavern21 needs JavaScript: the table talks directly to the Gno.land blockchain from your browser.
+      </p>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>404 · Off the wheel · Tavern21</title>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0a0b0d" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Limelight&family=Josefin+Sans:wght@400;600;700&display=swap"
+    />
+    <style>
+      :root {
+        --bg: #0a0b0d;
+        --gold: #e3cc93;
+        --gold-hi: #f6e6bb;
+        --muted: #b8a67a;
+        --soft: #cdbf99;
+        --green-ink: #9fd9c6;
+        --display: "Limelight", "Didot", serif;
+        --ui: "Josefin Sans", system-ui, sans-serif;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        padding: 40px 20px;
+        background-color: var(--bg);
+        background-image:
+          radial-gradient(ellipse 60% 45% at 50% 40%, rgba(227, 204, 147, 0.1), transparent 70%),
+          repeating-linear-gradient(90deg, rgba(227, 204, 147, 0.035) 0 1px, transparent 1px 96px);
+        color: var(--gold-hi);
+        font-family: var(--ui);
+        text-align: center;
+        overflow-x: hidden;
+      }
+      a { color: var(--gold); }
+
+      .brand { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; }
+      .brand-rule { width: 200px; height: 7px; border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); }
+      .brand-name { font-family: var(--display); font-size: 34px; letter-spacing: 0.16em; color: var(--gold); }
+
+      .stage { position: relative; width: min(440px, 88vw); aspect-ratio: 1; display: grid; place-items: center; }
+      .sunburst {
+        position: absolute;
+        inset: -18%;
+        border-radius: 50%;
+        background: repeating-conic-gradient(from 0deg, rgba(227, 204, 147, 0.16) 0 1deg, transparent 1deg 7.5deg);
+        -webkit-mask-image: radial-gradient(circle, #000 35%, transparent 70%);
+        mask-image: radial-gradient(circle, #000 35%, transparent 70%);
+        animation: turn 120s linear infinite;
+      }
+      .frame {
+        position: relative;
+        width: 74%;
+        aspect-ratio: 1;
+        transform: rotate(45deg);
+        border: 1px solid var(--gold);
+        box-shadow: inset 0 0 0 8px var(--bg), inset 0 0 0 9px rgba(227, 204, 147, 0.45), 0 30px 80px rgba(0, 0, 0, 0.9);
+        background: #0c0d0f;
+        display: grid;
+        place-items: center;
+      }
+      .frame-inner { transform: rotate(-45deg); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .code {
+        font-family: var(--display);
+        font-size: clamp(72px, 18vw, 118px);
+        line-height: 0.9;
+        letter-spacing: 0.04em;
+        color: var(--gold-hi);
+        text-shadow: 0 0 40px rgba(227, 204, 147, 0.3);
+      }
+      .code .zero { color: var(--green-ink); text-shadow: 0 0 30px rgba(159, 217, 198, 0.35); }
+      .pocket { font-size: 11px; font-weight: 700; letter-spacing: 0.5em; color: var(--muted); }
+
+      /* The ball that skipped off the wheel: orbits the frame, never lands. */
+      .ball {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 16px;
+        height: 16px;
+        margin: -8px 0 0 -8px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #fff, #fff4d6 55%, #b89a5a);
+        box-shadow: 0 0 18px rgba(246, 230, 187, 0.8);
+        animation: orbit 3.2s cubic-bezier(.45, .05, .55, .95) infinite;
+      }
+      @keyframes orbit {
+        0% { transform: rotate(0deg) translateY(calc(min(440px, 88vw) * -0.47)); }
+        100% { transform: rotate(360deg) translateY(calc(min(440px, 88vw) * -0.47)); }
+      }
+      @keyframes turn { to { transform: rotate(360deg); } }
+
+      .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.45em; color: var(--muted); }
+      h1 {
+        margin: 0;
+        font-family: var(--display);
+        font-weight: 400;
+        font-size: clamp(30px, 6vw, 44px);
+        letter-spacing: 0.06em;
+        color: var(--gold-hi);
+      }
+      main { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      .eyebrow { margin: 0; }
+      .copy { margin: 0 auto; max-width: 460px; font-size: 17px; line-height: 1.55; color: var(--soft); }
+      .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 54px;
+        padding: 0 30px;
+        background: linear-gradient(180deg, #f2dea6, #b89a5a);
+        color: var(--bg);
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.4em;
+        text-transform: uppercase;
+        text-decoration: none;
+        box-shadow: 0 0 0 1px var(--bg), 0 0 0 2px var(--gold);
+        transition: filter 0.2s;
+      }
+      .btn:hover { filter: brightness(1.08); color: var(--bg); }
+      .btn-outline {
+        background: transparent;
+        color: var(--gold-hi);
+        border: 1px solid var(--gold);
+        box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 4px rgba(227, 204, 147, 0.5);
+      }
+      .btn-outline:hover { background: var(--gold); color: var(--bg); }
+      :focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 4px; }
+      .legal { margin: 0; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #9f9171; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sunburst, .ball { animation: none; }
+        .ball { transform: rotate(35deg) translateY(calc(min(440px, 88vw) * -0.47)); }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="brand" href="/" aria-label="Tavern21 home">
+      <span class="brand-rule" aria-hidden="true"></span>
+      <span class="brand-name">TAVERN&#8239;21</span>
+    </a>
+
+    <div class="stage" aria-hidden="true">
+      <div class="sunburst"></div>
+      <div class="frame">
+        <div class="frame-inner">
+          <span class="code">4<span class="zero">0</span>4</span>
+          <span class="pocket">NO SUCH POCKET</span>
+        </div>
+      </div>
+      <span class="ball"></span>
+    </div>
+
+    <main>
+      <p class="eyebrow">ERROR 404 · OFF THE WHEEL</p>
+      <h1>The ball skipped the table</h1>
+      <p class="copy">
+        This page is not in the salon. Maybe the link was mistyped, or the round you were looking for has
+        already been pruned from the chain.
+      </p>
+    </main>
+
+    <div class="actions">
+      <a class="btn" href="/">Back to the table</a>
+      <a class="btn btn-outline" href="/#seal">Verify a round</a>
+    </div>
+
+    <p class="legal">Chips have no monetary value · provably fair roulette on Gno.land</p>
+  </body>
+</html>

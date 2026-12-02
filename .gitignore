@@ -3,9 +3,16 @@
 *.env
 *.mnemonic
 secrets/
+*.secret
 
 # Build output
 /orchestrator/bin/
 /orchestrator/pingtick
+/orchestrator/croupier
+/orchestrator/genvectors
 node_modules/
 dist/
+
+# Local tooling and logs
+.claude/
+*-debug.log

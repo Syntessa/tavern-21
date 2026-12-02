@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tavern21 icon (source)</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&display=swap" />
+    <style>
+      /* Rendered to public/apple-touch-icon.png (180x180) and public/icon-512.png by scripts/og.sh. */
+      html, body { margin: 0; }
+      body {
+        width: 100vw;
+        height: 100vh;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at 50% 40%, #1a1712, #0a0b0d 70%);
+        overflow: hidden;
+      }
+      .diamond {
+        width: 58vmin;
+        height: 58vmin;
+        transform: rotate(45deg);
+        border: 1.2vmin solid #e3cc93;
+        box-shadow: 0 0 0 3vmin #0a0b0d, 0 0 0 3.6vmin rgba(227, 204, 147, 0.55);
+        display: grid;
+        place-items: center;
+      }
+      .diamond span {
+        transform: rotate(-45deg);
+        font-family: "Limelight", serif;
+        font-size: 30vmin;
+        line-height: 1;
+        color: #f6e6bb;
+        letter-spacing: 0.02em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="diamond"><span>21</span></div>
+  </body>
+</html>
