@@ -30,7 +30,7 @@ import (
 	"tavern21/orchestrator/internal/croupier"
 )
 
-const defaultPkgPath = "gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern"
+const defaultPkgPath = "gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern/v1"
 
 func main() {
 	if len(os.Args) < 2 {

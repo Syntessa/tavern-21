@@ -9,6 +9,7 @@ secrets/
 /orchestrator/bin/
 /orchestrator/pingtick
 /orchestrator/croupier
+/orchestrator/cmd/croupier/croupier
 /orchestrator/genvectors
 node_modules/
 dist/

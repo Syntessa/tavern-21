@@ -28,7 +28,7 @@ export const NETWORK: Network = NETWORKS[netId] ?? NETWORKS.onyx;
 
 /** Package path of the tavern realm. */
 export const REALM: string =
-  import.meta.env.VITE_REALM ?? "gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern";
+  import.meta.env.VITE_REALM ?? "gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern/v1";
 
 /** Average block time on Onyx, used to turn blocks into a countdown. */
 export const BLOCK_SECONDS = 3.6;

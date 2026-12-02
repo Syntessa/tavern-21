@@ -9,7 +9,7 @@
 | Component | Link / Path |
 |---|---|
 | **Live Web App** | https://tavern21.xyz |
-| **Tavern Realm (`gnoweb`)** | https://onyx.testnets.gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern |
+| **Tavern Realm (`gnoweb`)** | https://onyx.testnets.gno.land/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern/v1 |
 | **Fairness Package (`gnoweb`)** | https://onyx.testnets.gno.land/p/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/fairness |
 | **Network / RPC** | Onyx Testnet (`onyx-1`) · `https://rpc.onyx.testnets.gno.land:443` |
 | **Testnet Faucet (for gas)** | https://faucet.gno.land |
@@ -85,7 +85,7 @@ Blockchains are deterministic and have no built-in hidden state or randomness. *
 
 ### Directly via `gnoweb`
 You can inspect rounds, hands, player history, stats, or submit transactions directly through GnoConnect links on `gnoweb`:
-- Table & current round: `/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern`
+- Table & current round: `/r/g10vml6stzfd36aggmqwaz7w5sy3j998f8kmtdje/tavern/v1`
 - Round verification: `:round/<id>`
 - Blackjack hand verification: `:hand/<id>`
 - Player balance & history: `:player/<address>`
@@ -155,3 +155,9 @@ See [orchestrator/README.md](orchestrator/README.md) for running the croupier vi
   - Immutable `v1` release and mainnet deployment (`gnoland-1`) with zero-value tournament chips and leaderboards.
   - Standalone documentation & examples so other Gno builders can import `fairness`.
   - Research into threshold beacon randomness (e.g., `drand` on BN254 via Gno's `crypto/bn254`) for beacon-assisted reveals.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
